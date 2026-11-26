@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Night Angler: The Iso Rod Challenge 夜釣磯竿大挑戰</title>
+  <script src="https://cdn.jsdelivr.net/npm/webaudio-tinysynth@1.1.3/webaudio-tinysynth.js"></script>
   <style>
     :root {
       --bg-void: #03050a;
@@ -735,11 +736,11 @@
       </div>
       <div class="hud-group">
         <button class="hud-btn" id="open-dex-btn">🐟 圖鑑 <span id="dex-count">0/17</span></button>
-        <button class="hud-btn" id="mute-btn" title="音效開關">🔊</button>
+        <button class="hud-btn" id="mute-btn" title="音效與背景音樂開關">🔊</button>
       </div>
     </div>
 
-    <!-- Coastal Breakwater Night Scene -->
+    <!-- Pixel-Art Sea Viewport -->
     <div id="sea-stage">
       <canvas id="sea-canvas" width="320" height="160"></canvas>
       <div id="bite-banner">BITE! 魚訊！</div>
@@ -964,17 +965,83 @@
     ];
 
     // ==========================================
-    // 3. SYNTHESIZED PIXEL AUDIO (WEB AUDIO API)
+    // 3. SYNTHESIZED PIXEL AUDIO + FISHING.MID BGM
     // ==========================================
     class SoundEngine {
-      constructor() { this.ctx = null; this.muted = false; }
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+        this.bgmSynth = null;
+        this.bgmLoaded = false;
+        this.bgmStarted = false;
+        this.bgmVolume = 0.38; // 38% volume (within 30-45% target)
+      }
+
       init() {
         if (!this.ctx) {
           const AudioCtx = window.AudioContext || window.webkitAudioContext;
           if (AudioCtx) this.ctx = new AudioCtx();
         }
-        if (this.ctx && this.ctx.state === "suspended") this.ctx.resume();
+        if (this.ctx && this.ctx.state === "suspended") {
+          this.ctx.resume().catch(() => {});
+        }
+        this.initMidiBgm();
       }
+
+      initMidiBgm() {
+        if (typeof WebAudioTinySynth === "undefined") return;
+
+        if (!this.bgmSynth) {
+          try {
+            this.bgmSynth = new WebAudioTinySynth({ voices: 64, quality: 1 });
+            this.bgmSynth.setLoop(1);
+            this.bgmSynth.setMasterVol(this.muted ? 0 : this.bgmVolume);
+
+            fetch("fishing.mid")
+              .then(res => {
+                if (!res.ok) throw new Error("Failed to load fishing.mid");
+                return res.arrayBuffer();
+              })
+              .then(buf => {
+                this.bgmSynth.loadMIDI(buf);
+                this.bgmLoaded = true;
+                this.ensureBgmPlaying();
+              })
+              .catch(() => {});
+          } catch (e) {}
+        } else {
+          this.ensureBgmPlaying();
+        }
+      }
+
+      ensureBgmPlaying() {
+        if (!this.bgmSynth) return;
+        try {
+          const mCtx = this.bgmSynth.getAudioContext && this.bgmSynth.getAudioContext();
+          if (mCtx && mCtx.state === "suspended") {
+            mCtx.resume().catch(() => {});
+          }
+          this.bgmSynth.setMasterVol(this.muted ? 0 : this.bgmVolume);
+          if (this.bgmLoaded) {
+            const st = this.bgmSynth.getPlayStatus ? this.bgmSynth.getPlayStatus() : { play: 0 };
+            if (!st.play || !this.bgmStarted) {
+              this.bgmSynth.playMIDI();
+              this.bgmStarted = true;
+            }
+          }
+        } catch (e) {}
+      }
+
+      setMuted(isMuted) {
+        this.muted = isMuted;
+        if (this.bgmSynth) {
+          try {
+            this.bgmSynth.setMasterVol(this.muted ? 0 : this.bgmVolume);
+            if (!this.muted) this.ensureBgmPlaying();
+          } catch (e) {}
+        }
+      }
+
       playTone(freq, type, duration, vol = 0.14, delay = 0) {
         if (this.muted || !this.ctx) return;
         const now = this.ctx.currentTime + delay;
@@ -989,15 +1056,18 @@
         osc.start(now);
         osc.stop(now + duration);
       }
+
       playWrong() {
         this.playTone(170, "sawtooth", 0.16, 0.16, 0);
         this.playTone(130, "sawtooth", 0.24, 0.16, 0.12);
       }
+
       playCorrect() {
         this.playTone(523.25, "square", 0.11, 0.12, 0);
         this.playTone(659.25, "square", 0.11, 0.12, 0.09);
         this.playTone(783.99, "square", 0.18, 0.14, 0.18);
       }
+
       playBite(isBoss) {
         if (isBoss) {
           this.playTone(220, "sawtooth", 0.14, 0.18, 0);
@@ -1009,14 +1079,17 @@
           this.playTone(880, "square", 0.18, 0.16, 0.07);
         }
       }
+
       playReelTick(inZone) {
         if (inZone) this.playTone(620 + Math.random() * 140, "square", 0.04, 0.06, 0);
         else this.playTone(190, "triangle", 0.05, 0.05, 0);
       }
+
       playCatch(isBoss) {
         const notes = isBoss ? [523.25, 659.25, 783.99, 1046.5, 1318.5] : [523.25, 659.25, 783.99, 1046.5];
         notes.forEach((n, i) => this.playTone(n, "square", 0.15, 0.14, i * 0.09));
       }
+
       playEscape() {
         this.playTone(392, "triangle", 0.16, 0.15, 0);
         this.playTone(311, "triangle", 0.18, 0.15, 0.15);
@@ -1024,6 +1097,14 @@
       }
     }
     const sfx = new SoundEngine();
+
+    // Unlock audio & start fishing.mid on first user interaction anywhere
+    const unlockAudioOnce = () => {
+      sfx.init();
+      sfx.ensureBgmPlaying();
+    };
+    window.addEventListener("pointerdown", unlockAudioOnce, { once: true });
+    window.addEventListener("keydown", unlockAudioOnce, { once: true });
 
     // ==========================================
     // 4. GAME STATE
@@ -1336,16 +1417,15 @@
       }
     }
 
-    // UPDATED WEIGHTED RANDOM CATCH LOGIC - Ensuring Rarity Integrity
     function selectCatchSpecies(isBoss) {
       const getWeight = (r) => {
         switch(r) {
-          case 'common': return 2500;    // ~75.7% drop rate for non-boss
-          case 'uncommon': return 550;   // ~20.2% drop rate
-          case 'rare': return 120;       // ~3% drop rate
-          case 'very_rare': return 25;   // ~1% drop rate (extremely rare without a 5-streak)
-          case 'epic': return 850;       // ~85% drop rate for 5-streak Boss encounter
-          case 'legendary': return 150;  // ~15% drop rate for 5-streak Boss encounter
+          case 'common': return 2500;
+          case 'uncommon': return 550;
+          case 'rare': return 120;
+          case 'very_rare': return 25;
+          case 'epic': return 850;
+          case 'legendary': return 150;
           default: return 100;
         }
       };
@@ -1496,6 +1576,7 @@
     // ==========================================
     function initGameSession() {
       sfx.init();
+      sfx.ensureBgmPlaying();
       state.deck = [...QUESTIONS];
       if (state.shuffle) {
         for (let i = state.deck.length - 1; i > 0; i--) {
@@ -1541,7 +1622,11 @@
     document.getElementById("end-open-dex-btn").addEventListener("click", openDex);
     document.getElementById("close-dex-btn").addEventListener("click", () => document.getElementById("dex-modal").classList.remove("open"));
 
-    document.getElementById("mute-btn").addEventListener("click", (e) => { sfx.init(); sfx.muted = !sfx.muted; e.target.textContent = sfx.muted ? "🔇" : "🔊"; });
+    document.getElementById("mute-btn").addEventListener("click", (e) => {
+      sfx.init();
+      sfx.setMuted(!sfx.muted);
+      e.target.textContent = sfx.muted ? "🔇" : "🔊";
+    });
 
     let lastTimestamp = performance.now();
     function gameLoop(now) {
