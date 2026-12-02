@@ -1258,7 +1258,7 @@
     }
 
     // ==========================================
-    // 6. MINIGAME PHYSICS
+    // 6. MINIGAME PHYSICS (BALANCED BOSS PARAMETERS)
     // ==========================================
     const reelOverlay = document.getElementById("reel-overlay");
     const reelControlPad = document.getElementById("reel-control-pad");
@@ -1278,10 +1278,10 @@
       reelBtn.classList.remove("holding");
 
       const boss = state.isBossEncounter;
-      state.zoneWidth = boss ? 19 : 29;
-      state.zonePos = 50; state.zoneTarget = boss ? 75 : 62;
-      state.zoneSpeed = boss ? 46 : 22;
-      state.markerPos = 28; state.markerVel = 0; state.catchProgress = 34; state.tickTimer = 0;
+      state.zoneWidth = boss ? 24 : 29;
+      state.zonePos = 50; state.zoneTarget = boss ? 70 : 62;
+      state.zoneSpeed = boss ? 30 : 22;
+      state.markerPos = 28; state.markerVel = 0; state.catchProgress = boss ? 38 : 34; state.tickTimer = 0;
 
       reelChancesBadge.textContent = `🎣 機會：${state.reelAttemptsLeft}/${MAX_REEL_ATTEMPTS}`;
       reelChancesBadge.classList.toggle("last-chance", state.reelAttemptsLeft === 1);
@@ -1290,7 +1290,7 @@
       progressFillEl.classList.toggle("boss", boss);
       reelBtn.classList.toggle("boss", boss);
       reelTargetLabel.classList.toggle("boss", boss);
-      reelTargetLabel.textContent = boss ? "⚠️ 深海巨物暴走！緊盯高速綠區！" : "⚡ 按住收線，讓白線停留在綠區內！";
+      reelTargetLabel.textContent = boss ? "⚠️ 深海巨物上鉤！緊盯移動綠區！" : "⚡ 按住收線，讓白線停留在綠區內！";
 
       quizContainer.style.display = "none";
       reelControlPad.classList.add("active");
@@ -1310,11 +1310,11 @@
       const diff = state.zoneTarget - state.zonePos;
       if (Math.abs(diff) < 2.5) {
         state.zoneTarget = state.zoneWidth / 2 + 4 + Math.random() * (100 - state.zoneWidth - 8);
-        state.zoneSpeed = boss ? (36 + Math.random() * 34) : (16 + Math.random() * 16);
+        state.zoneSpeed = boss ? (24 + Math.random() * 18) : (16 + Math.random() * 16);
       } else state.zonePos += Math.sign(diff) * state.zoneSpeed * dt;
       state.zonePos = Math.max(state.zoneWidth / 2, Math.min(100 - state.zoneWidth / 2, state.zonePos));
 
-      state.markerVel += (state.holdingReel ? (boss ? 215 : 185) : (boss ? -155 : -130)) * dt;
+      state.markerVel += (state.holdingReel ? (boss ? 195 : 185) : (boss ? -140 : -130)) * dt;
       state.markerVel *= Math.pow(0.08, dt);
       state.markerPos += state.markerVel * dt;
       if (state.markerPos <= 2) { state.markerPos = 2; state.markerVel = Math.max(0, state.markerVel * -0.2); }
@@ -1327,9 +1327,9 @@
       markerEl.style.left = `${state.markerPos}%`;
 
       if (inZone) {
-        state.catchProgress += (boss ? 21 : 27) * dt;
+        state.catchProgress += (boss ? 24 : 27) * dt;
         if (Math.random() < 0.28) spawnSplash(135 + (state.markerPos / 100) * 125, 114, 1, boss ? "#ffb703" : "#39ff14");
-      } else state.catchProgress -= (boss ? 16.5 : 13.5) * dt;
+      } else state.catchProgress -= (boss ? 14 : 13.5) * dt;
 
       state.tickTimer += dt;
       if (state.tickTimer >= 0.11) { state.tickTimer = 0; sfx.playReelTick(inZone); }
